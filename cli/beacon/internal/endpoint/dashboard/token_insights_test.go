@@ -46,7 +46,7 @@ func TestTokensEndpointInsightsRetainModelLessCompactionWithinFilters(t *testing
 		t.Fatalf("bounded report: %+v", bounded.Insights)
 	}
 	empty := get("/api/tokens?model=nonexistent")
-	if empty.Insights == nil || len(*empty.Insights) != 0 || len(empty.InsightCoverage) != 2 ||
+	if empty.Insights == nil || len(*empty.Insights) != 0 || len(empty.InsightCoverage) != 5 ||
 		empty.InsightCoverage[0].Status != tokens.InsightInsufficientTelemetry || empty.InsightCoverage[1].Status != tokens.InsightInsufficientTelemetry {
 		t.Fatalf("empty report: %+v", empty.Insights)
 	}

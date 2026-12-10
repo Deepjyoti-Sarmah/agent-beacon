@@ -27,16 +27,18 @@ const (
 // Insight is derived from observations, with an optional conditional list-price estimate.
 // ImpactUSD is nil when there is no defensible estimate, not a zero-dollar finding.
 type Insight struct {
-	ID               string              `json:"id"`
-	Title            string              `json:"title"`
-	Harness          string              `json:"harness"`
-	Detail           string              `json:"detail"`
-	Recommendation   string              `json:"recommendation"`
-	ImpactUSD        *float64            `json:"impact_usd"`
-	ImpactAssumption string              `json:"impact_assumption,omitempty"`
-	Sessions         []string            `json:"sessions"`
-	Compaction       *CompactionEvidence `json:"compaction,omitempty"`
-	Context          *ContextEvidence    `json:"context,omitempty"`
+	ID                   string              `json:"id"`
+	Title                string              `json:"title"`
+	Harness              string              `json:"harness"`
+	Detail               string              `json:"detail"`
+	Recommendation       string              `json:"recommendation"`
+	ImpactUSD            *float64            `json:"impact_usd"`
+	ImpactAssumption     string              `json:"impact_assumption,omitempty"`
+	Sessions             []string            `json:"sessions"`
+	Compaction           *CompactionEvidence `json:"compaction,omitempty"`
+	Context              *ContextEvidence    `json:"context,omitempty"`
+	PostPressure         *InsightSpend       `json:"post_pressure,omitempty"`
+	AffectedRequestSpend *InsightSpend       `json:"affected_request_spend,omitempty"`
 }
 
 // ContextEvidence describes only samples that reached the rule's threshold.
@@ -123,6 +125,7 @@ func (c *cacheCohort) merge(other *cacheCohort) {
 type pressureSession struct {
 	at                 []time.Time
 	context            ContextEvidence
+	first              time.Time
 	started, completed bool
 	outOfOrder         bool
 }
@@ -166,6 +169,9 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 				p.outOfOrder = true
 			}
 			p.at = append(p.at, ue.ts)
+			if p.first.IsZero() || ue.ts.Before(p.first) {
+				p.first = ue.ts
+			}
 			p.context.add(sample)
 		}
 	}
@@ -185,7 +191,7 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 				continue
 			}
 			at, err := schema.ParseTimestamp(event.Timestamp)
-			if err != nil || at.Before(opts.Since) {
+			if err != nil || !inWindowInclusive(at, opts.Since, opts.Until) {
 				continue
 			}
 			if p.outOfOrder {
@@ -245,6 +251,7 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 	type pressureGroup struct {
 		sessions                  map[string]bool
 		context                   ContextEvidence
+		spend                     usageSpend
 		count, started, completed int
 	}
 	groups := map[string]*pressureGroup{}
@@ -263,6 +270,15 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 			g.started++
 		}
 	}
+	for _, ue := range usage {
+		if ue.contextOnly || ue.ts.IsZero() {
+			continue
+		}
+		key := insightSessionKey(ue.endpoint, ue.harness, ue.session, ue.run)
+		if p := pressure[key]; p != nil && ue.ts.After(p.first) {
+			groups[key.harness].spend.add(ue.usage)
+		}
+	}
 	for harness, g := range groups {
 		peakSource := "reported by the runtime"
 		if g.context.PeakEstimated {
@@ -274,6 +290,9 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 			Recommendation: "Check the flagged sessions. For long tasks, split the work at a task boundary and carry forward a short summary.",
 			Sessions:       sortedKeys(g.sessions), Context: &g.context,
 		}
+		spend := g.spend.evidence()
+		finding.PostPressure = &spend
+		finding.Detail += " After the first near-limit sample in each session: " + spend.description()
 		if g.started+g.completed > 0 {
 			finding.Compaction = &CompactionEvidence{
 				StartSessions: g.started, CompletionSessions: g.completed, WindowSeconds: int(maxPressureToCompaction.Seconds()),
@@ -282,6 +301,8 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 		}
 		findings = append(findings, finding)
 	}
+	extraFindings, extraCoverage := additionalInsights(usage, pricer)
+	findings = append(findings, extraFindings...)
 	sort.Slice(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]
 		if (a.ImpactUSD != nil) != (b.ImpactUSD != nil) {
@@ -292,7 +313,7 @@ func buildInsights(usage []*usageEvent, events, contexts []schema.Event, opts Op
 		}
 		return a.ID < b.ID
 	})
-	return findings, insightCoverage(cacheMeasured, cacheEligible, cacheFound, contextMeasured, len(groups) > 0, opts.NearLimitRatio)
+	return findings, append(insightCoverage(cacheMeasured, cacheEligible, cacheFound, contextMeasured, len(groups) > 0, opts.NearLimitRatio), extraCoverage...)
 }
 
 func insightCoverage(cacheMeasured, cacheEligible, cacheFound, contextMeasured, contextFound bool, nearLimit float64) []InsightCoverage {

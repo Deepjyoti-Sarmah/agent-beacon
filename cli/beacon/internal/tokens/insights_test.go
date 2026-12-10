@@ -152,7 +152,7 @@ func TestTokenInsightsCoverageDistinguishesMissingFromMeasured(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := Aggregate(tc.events, Options{IncludeInsights: true})
-			if len(*report.Insights) != 0 || len(report.InsightCoverage) != 2 || report.InsightCoverage[0].Status != tc.cache || report.InsightCoverage[1].Status != tc.context {
+			if len(*report.Insights) != 0 || len(report.InsightCoverage) != 5 || report.InsightCoverage[0].Status != tc.cache || report.InsightCoverage[1].Status != tc.context {
 				t.Fatalf("insights = %+v; coverage = %+v", *report.Insights, report.InsightCoverage)
 			}
 		})

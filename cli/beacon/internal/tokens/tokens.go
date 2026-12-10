@@ -203,13 +203,16 @@ type usageEvent struct {
 	contextUsed  int64
 	contextLimit int64
 	// Distinguish explicit zero counters from fields the producer did not report.
-	cacheAccounting bool
-	cumulative      bool
-	metricName      string
-	rawSource       string
-	sourceStart     time.Time
-	seriesField     string
-	seriesValue     float64
+	cacheAccounting      bool
+	cacheTTLMeasured     bool
+	outputMeasured       bool
+	toolDefinitionTokens *int64
+	cumulative           bool
+	metricName           string
+	rawSource            string
+	sourceStart          time.Time
+	seriesField          string
+	seriesValue          float64
 
 	// collectionMethod is harness.collection_method, lowercased: whether this usage came from
 	// live capture or from a poll of the runtime's own session store. requestScoped (cost.go)
@@ -627,6 +630,7 @@ func collectUsageEvents(events []schema.Event, sessionUsers sessionUserIndex) []
 			ue.usage.InputTokens = *usage.InputTokens
 		}
 		if usage.OutputTokens != nil {
+			ue.outputMeasured = true
 			ue.usage.OutputTokens = *usage.OutputTokens
 		}
 		if usage.CacheRead != nil && usage.CacheRead.InputTokens != nil {
@@ -636,12 +640,16 @@ func collectUsageEvents(events []schema.Event, sessionUsers sessionUserIndex) []
 			ue.usage.CacheCreationInputTokens = *usage.CacheCreation.InputTokens
 			// Clamped to the write count it is a subset of.
 			ue.usage.CacheCreation1hInputTokens = usage.CacheCreation.OneHourInputTokens()
+			ue.cacheTTLMeasured = usage.CacheCreation.Ephemeral1hInputTokens != nil
 		}
 		if usage.Reasoning != nil && usage.Reasoning.OutputTokens != nil {
 			ue.usage.ReasoningOutputTokens = *usage.Reasoning.OutputTokens
 		}
 		if usage.CostUSD != nil {
 			ue.usage.CostUSD = *usage.CostUSD
+		}
+		if request := event.GenAI.Request; request != nil {
+			ue.toolDefinitionTokens = request.ToolDefinitionTokens
 		}
 		if context := event.GenAI.Context; context != nil {
 			if context.UsedTokens != nil {
@@ -1004,7 +1012,11 @@ func (fs *usageFieldSet) any() bool {
 }
 
 func (fs *usageFieldSet) clearEvent(ue *usageEvent) bool {
+	if fs.output {
+		ue.outputMeasured = false
+	}
 	if fs.input || fs.cacheRead || fs.cacheCreation {
+		ue.toolDefinitionTokens = nil
 		ue.cacheAccounting = false
 	}
 	return fs.clear(&ue.usage)
