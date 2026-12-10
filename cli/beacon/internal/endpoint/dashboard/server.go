@@ -381,6 +381,7 @@ func Handler(opts Options) (http.Handler, error) {
 		until := query.Until
 		query.Since = time.Time{}
 		query.Until = time.Time{}
+		query.IncludeTokenCompactions = true
 		events, contexts, err := ReadTokenEventsAppendOrder(opts.LogPath, query)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
@@ -389,6 +390,7 @@ func Handler(opts Options) (http.Handler, error) {
 		tokenOpts := tokenOptions(r)
 		tokenOpts.Since = since
 		tokenOpts.Until = until
+		tokenOpts.IncludeInsights = true
 		// The same overrides file `beacon token-usage` reads by default, re-read on every request
 		// so an edit shows on the next reload. The dashboard only reads it. An invalid file does
 		// not fail the view: the estimate falls back to list prices and the response's
