@@ -663,18 +663,19 @@ func SanitizeGenAI(in *GenAIInfo, opts PrivacyOptions) *GenAIInfo {
 	}
 	if r := in.Request; r != nil {
 		out.Request = &GenAIRequestInfo{
-			ChoiceCount:      intp(r.ChoiceCount),
-			EncodingFormats:  g.strings(r.EncodingFormats),
-			FrequencyPenalty: float64p(r.FrequencyPenalty),
-			MaxTokens:        intp(r.MaxTokens),
-			Model:            g.text(r.Model),
-			PresencePenalty:  float64p(r.PresencePenalty),
-			Seed:             intp(r.Seed),
-			StopSequences:    g.strings(r.StopSequences),
-			Stream:           boolp(r.Stream),
-			Temperature:      float64p(r.Temperature),
-			TopK:             float64p(r.TopK),
-			TopP:             float64p(r.TopP),
+			ToolDefinitionTokens: int64p(r.ToolDefinitionTokens),
+			ChoiceCount:          intp(r.ChoiceCount),
+			EncodingFormats:      g.strings(r.EncodingFormats),
+			FrequencyPenalty:     float64p(r.FrequencyPenalty),
+			MaxTokens:            intp(r.MaxTokens),
+			Model:                g.text(r.Model),
+			PresencePenalty:      float64p(r.PresencePenalty),
+			Seed:                 intp(r.Seed),
+			StopSequences:        g.strings(r.StopSequences),
+			Stream:               boolp(r.Stream),
+			Temperature:          float64p(r.Temperature),
+			TopK:                 float64p(r.TopK),
+			TopP:                 float64p(r.TopP),
 		}
 	}
 	if r := in.Response; r != nil {
